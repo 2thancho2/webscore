@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>웹 악보 에디터 (Sheet Music Studio Pro)</title>
+  <!-- VexFlow 4 (악보 렌더링) -->
+  <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
+  <!-- Tone.js (웹 오디오 합성 및 스케줄링) -->
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+  <!-- html2canvas & jsPDF (PDF 내보내기) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    body {
+      background-color: #f1f5f9;
+      color: #1e293b;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* 상단 툴바 */
+    header {
+      background-color: #000000;
+      color: #f8fafc;
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #38bdf8;
+      margin-right: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #1e293b;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+    }
+    .toolbar-group label {
+      font-size: 0.76rem;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    select, input[type="number"], button {
+      background: #000000;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.83rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    select:hover, button:hover {
+      border-color: #38bdf8;
+    }
+    button.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.btn-play {
+      background: #10b981;
+      border-color: #059669;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.btn-play:hover {
+      background: #059669;
+    }
+    button.btn-stop {
+      background: #ef4444;
+      border-color: #dc2626;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.btn-pdf {
+      background: #8b5cf6;
+      border-color: #7c3aed;
+      color: #fff;
+      font-weight: 600;
+    }
+    button.btn-pdf:hover {
+      background: #7c3aed;
+    }
+
+    /* 서브 툴바 */
+    .palette-bar {
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 9px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 52px;
+      z-index: 90;
+    }
+    .palette-section {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border-right: 1px solid #e2e8f0;
+    }
+    .palette-section:last-child {
+      border-right: none;
+    }
+    .palette-section span.title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #64748b;
+      margin-right: 4px;
+    }
+    .tool-btn {
+      background: #f8fafc;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .tool-btn:hover {
+      background: #e0f2fe;
+      border-color: #0284c7;
+    }
+    .tool-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
+    }
+    .tool-btn.select-active {
+      background: #ea580c;
+      border-color: #c2410c;
+      color: #ffffff;
+    }
+    .tool-btn.mode-btn.active {
+      background: #d97706;
+      border-color: #b45309;
+      color: #ffffff;
+    }
+    .tool-btn.danger {
+      color: #dc2626;
+      border-color: #fecaca;
+    }
+    .tool-btn.danger:hover {
+      background: #fee2e2;
+    }
+
+    #selection-info {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #ea580c;
+      background: #ffedd5;
+      border: 1px solid #fdba74;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    /* 메인 캔버스 영역 */
+    main {
+      flex: 1;
+      padding: 26px 16px 68px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: auto;
+    }
+    #sheet-paper {
+      background: #ffffff;
+      width: 960px;
+      min-height: 1120px;
+      padding: 46px 40px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+      border-radius: 4px;
+      position: relative;
+    }
+    .sheet-header {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .sheet-title {
+      font-size: 1.85rem;
+      font-weight: 700;
+      border: none;
+      text-align: center;
+      width: 100%;
+      outline: none;
+      color: #000000;
+      background: transparent;
+    }
+    .sheet-title:focus {
+      background: #f8fafc;
+      border-radius: 4px;
+    }
+    .sheet-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding: 0 10px;
+      font-size: 0.92rem;
+      color: #475569;
+    }
+    .sheet-composer {
+      border: none;
+      text-align: right;
+      font-size: 0.95rem;
+      color: #334155;
+      outline: none;
+      background: transparent;
+    }
+
+    /* 악보 렌더링 컨테이너 & 인터랙션 레이어 */
+    #score-wrapper {
+      position: relative;
+      width: 880px;
+      margin: 0 auto;
+      user-select: none;
+    }
+    #score-container svg {
+      display: block;
+      overflow: visible;
+    }
+    #interaction-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      z-index: 10;
+    }
+    #hover-guide {
+      position: absolute;
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+    }
+    .ghost-notehead {
+      width: 13px;
+      height: 9px;
+      background: rgba(2, 132, 199, 0.65);
+      border-radius: 50%;
+      transform: translate(-50%, -50%) rotate(-15deg);
+    }
+    .ghost-label {
+      position: absolute;
+      top: -22px;
+      left: 10px;
+      background: #000000;
+      color: #fff;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .guide-bar {
+      position: fixed;
+      bottom: 12px;
+      right: 16px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #e2e8f0;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      z-index: 100;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      max-width: 92vw;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 상단 메인 컨트롤 바 -->
+  <header>
+    <div class="brand">🎼 WebScore</div>
+
+    <div class="toolbar-group">
+      <label>악보 유형</label>
+      <select id="clef-type">
+        <option value="grand">두손 악보 (피아노)</option>
+        <option value="treble">멜로디 악보 (높은음자리표)</option>
+        <option value="bass">낮은음자리표 악보</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <label>조표 (Key)</label>
+      <select id="key-sig">
+        <option value="C">C Major (조표 없음)</option>
+        <option value="G">G Major (♯ 1개: F♯)</option>
+        <option value="D">D Major (♯ 2개: F♯, C♯)</option>
+        <option value="A">A Major (♯ 3개: F♯, C♯, G♯)</option>
+        <option value="E">E Major (♯ 4개)</option>
+        <option value="F">F Major (♭ 1개: B♭)</option>
+        <option value="Bb">B♭ Major (♭ 2개: B♭, E♭)</option>
+        <option value="Eb">E♭ Major (♭ 3개)</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <label>박자</label>
+      <select id="time-sig">
+        <option value="4/4">4/4</option>
+        <option value="3/4">3/4</option>
+        <option value="2/4">2/4</option>
+        <option value="6/8">6/8</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <label>줄바꿈</label>
+      <select id="measures-per-line">
+        <option value="2">2마디 / 줄</option>
+        <option value="3" selected>3마디 / 줄</option>
+        <option value="4">4마디 / 줄</option>
+        <option value="99">한 줄로 보기</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <label>악기</label>
+      <select id="instrument-select">
+        <option value="piano">피아노 (Piano)</option>
+        <option value="epiano">일렉 피아노 (E.Piano)</option>
+        <option value="guitar">어쿠스틱 기타 (Guitar)</option>
+        <option value="strings">스트링 / 바이올린</option>
+        <option value="flute">플루트 (Flute)</option>
+        <option value="synth">신디사이저 (Synth)</option>
+      </select>
+      <label>BPM</label>
+      <input type="number" id="bpm-input" value="110" min="40" max="240" style="width: 56px;" />
+      <button id="btn-play" class="btn-play">▶ 재생</button>
+      <button id="btn-stop" class="btn-stop">■ 정지</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button id="btn-pdf" class="btn-pdf">📄 PDF 저장</button>
+    </div>
+  </header>
+
+  <!-- 선택 / 음표 / 쉼표 / 임시표 / 마디 제어 팔레트 -->
+  <div class="palette-bar">
+    <div class="palette-section">
+      <button class="tool-btn" id="btn-select" title="선택 도구 (V / Esc)">↖ 선택 (V)</button>
+      <span id="selection-info">선택 없음</span>
+    </div>
+
+    <div class="palette-section">
+      <span class="title">음표</span>
+      <button class="tool-btn duration-btn" data-duration="w" data-rest="false" title="온음표 (1)">𝅝 온</button>
+      <button class="tool-btn duration-btn" data-duration="h" data-rest="false" title="2분음표 (2)">𝅗𝅥 2분</button>
+      <button class="tool-btn duration-btn active" data-duration="q" data-rest="false" title="4분음표 (3)">𝅘𝅥 4분</button>
+      <button class="tool-btn duration-btn" data-duration="8" data-rest="false" title="8분음표 (4)">𝅘𝅥𝅮 8분</button>
+      <button class="tool-btn duration-btn" data-duration="16" data-rest="false" title="16분음표 (5)">𝅘𝅥𝅯 16분</button>
+    </div>
+
+    <div class="palette-section">
+      <span class="title">쉼표</span>
+      <button class="tool-btn duration-btn" data-duration="wr" data-rest="true" title="온쉼표">𝄻 온</button>
+      <button class="tool-btn duration-btn" data-duration="hr" data-rest="true" title="2분쉼표">𝄼 2분</button>
+      <button class="tool-btn duration-btn" data-duration="qr" data-rest="true" title="쉼표 토글 (R)">𝄽 4분</button>
+      <button class="tool-btn duration-btn" data-duration="8r" data-rest="true" title="8분쉼표">𝄾 8분</button>
+    </div>
+
+    <div class="palette-section">
+      <span class="title">임시표</span>
+      <button class="tool-btn acc-btn" data-acc="#" title="샵 (#)">♯</button>
+      <button class="tool-btn acc-btn" data-acc="b" title="플랫 (B)">♭</button>
+      <button class="tool-btn acc-btn" data-acc="n" title="제자리표 (H)">♮</button>
+    </div>
+
+    <div class="palette-section">
+      <span class="title">마디·칸 조절</span>
+      <button class="tool-btn" id="btn-width-dec" title="선택된 마디 칸 길이 줄이기 ([)">- 칸 축소</button>
+      <button class="tool-btn" id="btn-width-inc" title="선택된 마디 칸 길이 늘리기 (])">+ 칸 확장</button>
+      <button class="tool-btn mode-btn" data-mode="split" title="클릭한 마디의 현재 음표 뒤에서 마디를 끊어 새 마디로 나눕니다">✂ 마디 나누기</button>
+      <button class="tool-btn mode-btn" data-mode="doubleBar" title="클릭한 마디 끝에 겹세로줄(||) 토글">|| 겹세로줄</button>
+      <button class="tool-btn mode-btn" data-mode="endBar" title="클릭한 마디 끝에 끝세로줄 토글">𝄂 끝세로줄</button>
+      <button class="tool-btn mode-btn" data-mode="repeatEnd" title="클릭한 마디 끝에 도돌이표(:|) 토글">:| 도돌이표</button>
+      <button class="tool-btn mode-btn" data-mode="lineBreak" title="클릭한 마디부터 다음 줄로 강제 줄바꿈">↵ 줄바꿈</button>
+    </div>
+
+    <div class="palette-section">
+      <button class="tool-btn" id="btn-add-measure" title="새 마디 추가 (M)">+ 마디 추가</button>
+      <button class="tool-btn danger" id="btn-undo" title="되돌리기 (Ctrl/Cmd+Z)">↩ 되돌리기</button>
+      <button class="tool-btn danger" id="btn-clear" title="전체 초기화">🗑 초기화</button>
+    </div>
+  </div>
+
+  <!-- 악보 종이 영역 -->
+  <main>
+    <div id="sheet-paper">
+      <div class="sheet-header">
+        <input type="text" class="sheet-title" id="sheet-title" value="새로운 악보 (Untitled)" />
+        <div class="sheet-meta">
+          <span id="tempo-display">♩ = 110</span>
+          <input type="text" class="sheet-composer" value="작곡가 이름" />
+        </div>
+      </div>
+
+      <div id="score-wrapper">
+        <div id="score-container"></div>
+        <div id="interaction-overlay"></div>
+        <div id="hover-guide">
+          <div class="ghost-notehead"></div>
+          <div class="ghost-label" id="ghost-label">C4</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="guide-bar" id="guide-text">
+    ⌨️ 단축키: <strong>V/Esc</strong> 선택 | <strong>N</strong> 입력 | <strong>1~5</strong> 음표 | <strong>R</strong> 쉼표 | <strong># B H</strong> 임시표 | <strong>↑↓</strong> 음높이 | <strong>[]</strong> 마디폭 | <strong>M</strong> 마디추가 | <strong>Del</strong> 삭제 | <strong>Space</strong> 재생
+  </div>
+
+  <script>
+    const { Renderer, Stave, StaveNote, Voice, Formatter, Accidental, StaveConnector, Beam, Barline } = Vex.Flow;
+
+    const KEY_SIGNATURE_ACCIDENTALS = {
+      'C':  {},
+      'G':  { F: '#' },
+      'D':  { F: '#', C: '#' },
+      'A':  { F: '#', C: '#', G: '#' },
+      'E':  { F: '#', C: '#', G: '#', D: '#' },
+      'F':  { B: 'b' },
+      'Bb': { B: 'b', E: 'b' },
+      'Eb': { B: 'b', E: 'b', A: 'b' }
+    };
+
+    const TREBLE_PITCHES = [
+      'G/6', 'F/6', 'E/6', 'D/6', 'C/6', 'B/5', 'A/5', 'G/5',
+      'F/5',
+      'E/5', 'D/5', 'C/5', 'B/4', 'A/4', 'G/4', 'F/4', 'E/4', 'D/4', 'C/4',
+      'B/3', 'A/3', 'G/3', 'F/3', 'E/3', 'D/3', 'C/3'
+    ];
+    const TREBLE_TOP_LINE_INDEX = 8;
+
+    const BASS_PITCHES = [
+      'G/4', 'F/4', 'E/4', 'D/4', 'C/4', 'B/3',
+      'A/3',
+      'G/3', 'F/3', 'E/3', 'D/3', 'C/3', 'B/2', 'A/2', 'G/2', 'F/2', 'E/2',
+      'D/2', 'C/2', 'B/1', 'A/1', 'G/1', 'F/1', 'E/1'
+    ];
+    const BASS_TOP_LINE_INDEX = 6;
+
+    const state = {
+      clefType: 'grand',
+      keySig: 'C',
+      timeSig: '4/4',
+      measuresPerLine: 3,
+      activeMode: 'note',
+      selectedDuration: 'q',
+      isRest: false,
+      selectedAccidental: null,
+      measures: [],
+      measureBounds: [],
+      hitNotes: [],
+      selectedNote: null,
+      selectedMeasureIndex: 0,
+      resizingMeasureIndex: null,
+      resizeStartX: 0,
+      resizeStartWidthScale: 1,
+      isPlaying: false
+    };
+
+    function createEmptyMeasure() {
+      return {
+        treble: [],
+        bass: [],
+        widthScale: 1.0,
+        customBeats: null,
+        barlineType: 'single',
+        manualBreak: false
+      };
+    }
+
+    function initMeasures(count = 6) {
+      state.measures = [];
+      for (let i = 0; i < count; i++) {
+        state.measures.push(createEmptyMeasure());
+      }
+      state.selectedNote = null;
+      state.selectedMeasureIndex = 0;
+    }
+
+    function addMeasure() {
+      state.measures.push(createEmptyMeasure());
+      state.selectedMeasureIndex = state.measures.length - 1;
+      renderScore();
+    }
+
+    function updateSelectionInfo() {
+      const el = document.getElementById('selection-info');
+      const mIdx = state.selectedMeasureIndex ?? 0;
+      const scale = state.measures[mIdx] ? Math.round(state.measures[mIdx].widthScale * 100) : 100;
+
+      if (state.selectedNote) {
+        const { measureIndex, staff, noteIndex } = state.selectedNote;
+        const note = state.measures[measureIndex]?.[staff]?.[noteIndex];
+        if (note) {
+          const staffLabel = staff === 'treble' ? '높은음' : '낮은음';
+          const accLabel = note.accidental === '#' ? '♯' : note.accidental === 'b' ? '♭' : note.accidental === 'n' ? '♮' : '';
+          const pitchLabel = note.duration.includes('r') ? '쉼표' : `${note.key}${accLabel}`;
+          el.textContent = `${measureIndex + 1}마디(${staffLabel}) ${pitchLabel} | 폭 ${scale}%`;
+          return;
+        }
+      }
+      el.textContent = `마디 ${mIdx + 1} 선택됨 (폭 ${scale}%)`;
+    }
+
+    function getSystems() {
+      const systems = [];
+      let currentLine = [];
+      state.measures.forEach((m, idx) => {
+        if (idx > 0 && (m.manualBreak || currentLine.length >= state.measuresPerLine)) {
+          systems.push(currentLine);
+          currentLine = [];
+        }
+        currentLine.push({ measure: m, index: idx });
+      });
+      if (currentLine.length > 0) systems.push(currentLine);
+      return systems;
+    }
+
+    function getDefaultBeatsPerMeasure() {
+      const [num, den] = state.timeSig.split('/').map(Number);
+      return num * (4 / den);
+    }
+
+    function getMeasureMaxBeats(measure) {
+      if (measure && typeof measure.customBeats === 'number' && measure.customBeats > 0) {
+        return measure.customBeats;
+      }
+      return getDefaultBeatsPerMeasure();
+    }
+
+    function durationToBeats(dur) {
+      const clean = dur.replace('r', '');
+      const map = { 'w': 4, 'h': 2, 'q': 1, '8': 0.5, '16': 0.25 };
+      return map[clean] || 1;
+    }
+
+    function getUsedBeats(measure, staff) {
+      const list = measure?.[staff] || [];
+      const raw = list.reduce((sum, n) => sum + durationToBeats(n.duration), 0);
+      return Math.round(raw * 1000) / 1000;
+    }
+
+    function resolveEffectiveAccidental(noteLetter, explicitAcc, measureAccMap) {
+      const upper = noteLetter.toUpperCase();
+      if (explicitAcc === 'n') {
+        measureAccMap[upper] = null;
+        return null;
+      }
+      if (explicitAcc === '#' || explicitAcc === 'b') {
+        measureAccMap[upper] = explicitAcc;
+        return explicitAcc;
+      }
+      if (measureAccMap[upper] !== undefined) {
+        return measureAccMap[upper];
+      }
+      const keyMap = KEY_SIGNATURE_ACCIDENTALS[state.keySig] || {};
+      return keyMap[upper] || null;
+    }
+
+    function applyBeamStemDirection(groupNotes, clef) {
+      const stemDir = clef === 'bass' ? StaveNote.STEM_DOWN : StaveNote.STEM_UP;
+      groupNotes.forEach(n => {
+        n.setStemDirection(stemDir);
+      });
+    }
+
+    function buildVexNotesAndBeams(noteDataList, clef, maxBeats, measureIndex, staff) {
+      let usedBeats = 0;
+      const vexNotes = [];
+      const dataIndexMap = [];
+      const beamGroups = [];
+
+      let currentBeamGroup = [];
+      let currentBeamDurType = null;
+      let currentBeamBeats = 0;
+
+      function flushBeamGroup() {
+        if (currentBeamGroup.length >= 2) {
+          applyBeamStemDirection(currentBeamGroup, clef);
+          beamGroups.push(new Beam(currentBeamGroup, clef === 'bass' ? StaveNote.STEM_DOWN : StaveNote.STEM_UP));
+        }
+        currentBeamGroup = [];
+        currentBeamDurType = null;
+        currentBeamBeats = 0;
+      }
+
+      noteDataList.forEach((item, realIdx) => {
+        const beats = durationToBeats(item.duration);
+        if (usedBeats + beats <= maxBeats + 0.001) {
+          const isRest = item.duration.includes('r');
+          const cleanDur = item.duration.replace('r', '');
+          const staveNote = new StaveNote({
+            clef: clef,
+            keys: isRest ? [clef === 'bass' ? 'd/3' : 'b/4'] : [item.key],
+            duration: item.duration,
+            auto_stem: false
+          });
+
+          if (!isRest) {
+            staveNote.setStemDirection(clef === 'bass' ? StaveNote.STEM_DOWN : StaveNote.STEM_UP);
+            if (item.accidental) {
+              staveNote.addModifier(new Accidental(item.accidental), 0);
+            }
+          }
+
+          if (
+            state.selectedNote &&
+            state.selectedNote.measureIndex === measureIndex &&
+            state.selectedNote.staff === staff &&
+            state.selectedNote.noteIndex === realIdx
+          ) {
+            staveNote.setStyle({ fillStyle: '#ea580c', strokeStyle: '#ea580c' });
+          }
+
+          vexNotes.push(staveNote);
+          dataIndexMap.push(realIdx);
+
+          if (!isRest && (cleanDur === '8' || cleanDur === '16')) {
+            const maxGroupBeats = cleanDur === '8' ? 2.0 : 1.0;
+
+            if (
+              currentBeamGroup.length > 0 &&
+              (currentBeamDurType !== cleanDur || currentBeamBeats + beats > maxGroupBeats + 0.001)
+            ) {
+              flushBeamGroup();
+            }
+
+            currentBeamGroup.push(staveNote);
+            currentBeamDurType = cleanDur;
+            currentBeamBeats += beats;
+
+            const crossedBoundary =
+              cleanDur === '8'
+                ? Math.floor((usedBeats + 0.001) / 2.0) !== Math.floor((usedBeats + beats - 0.001) / 2.0)
+                : Math.floor((usedBeats + 0.001) / 1.0) !== Math.floor((usedBeats + beats - 0.001) / 1.0);
+
+            if (crossedBoundary || currentBeamGroup.length >= 4) {
+              flushBeamGroup();
+            }
+          } else {
+            flushBeamGroup();
+          }
+
+          usedBeats = Math.round((usedBeats + beats) * 1000) / 1000;
+        }
+      });
+
+      flushBeamGroup();
+
+      let remaining = Math.round((maxBeats - usedBeats) * 1000) / 1000;
+      const restSteps = [
+        { beat: 4, dur: 'wr' },
+        { beat: 2, dur: 'hr' },
+        { beat: 1, dur: 'qr' },
+        { beat: 0.5, dur: '8r' },
+        { beat: 0.25, dur: '16r' }
+      ];
+
+      while (remaining >= 0.249) {
+        const step = restSteps.find(s => s.beat <= remaining + 0.001);
+        if (!step) break;
+        const ghost = new StaveNote({
+          clef: clef,
+          keys: [clef === 'bass' ? 'd/3' : 'b/4'],
+          duration: step.dur
+        });
+        if (noteDataList.length > 0 || step.dur !== 'wr') {
+          ghost.setStyle({ fillStyle: 'transparent', strokeStyle: 'transparent' });
+        } else {
+          ghost.setStyle({ fillStyle: '#cbd5e1', strokeStyle: '#cbd5e1' });
+        }
+        vexNotes.push(ghost);
+        dataIndexMap.push(null);
+        remaining = Math.round((remaining - step.beat) * 1000) / 1000;
+      }
+
+      return { vexNotes, dataIndexMap, beamGroups };
+    }
+
+    function applyEndBarline(stave, barlineType, isLastMeasure) {
+      if (barlineType === 'double') {
+        stave.setEndBarType(Barline.type.DOUBLE);
+      } else if (barlineType === 'end' || isLastMeasure) {
+        stave.setEndBarType(Barline.type.END);
+      } else if (barlineType === 'repeatEnd') {
+        stave.setEndBarType(Barline.type.REPEAT_END);
+      } else {
+        stave.setEndBarType(Barline.type.SINGLE);
+      }
+    }
+
+    function renderScore() {
+      const container = document.getElementById('score-container');
+      container.innerHTML = '';
+      state.measureBounds = [];
+
+      const systems = getSystems();
+      const availableWidth = 860;
+      const startX = 20;
+      const systemHeight = state.clefType === 'grand' ? 270 : 175;
+      const totalHeight = Math.max(480, systems.length * systemHeight + 90);
+
+      const renderer = new Renderer(container, Renderer.Backends.SVG);
+      renderer.resize(availableWidth + 20, totalHeight);
+      const context = renderer.getContext();
+
+      const overlay = document.getElementById('interaction-overlay');
+      overlay.style.height = totalHeight + 'px';
+
+      let currentY = 58;
+      const hitNotes = [];
+
+      systems.forEach((sys, sysIdx) => {
+        const totalScale = sys.reduce((sum, item) => sum + (item.measure.widthScale || 1.0), 0);
+        const unitWidth = (availableWidth - startX) / totalScale;
+        let currentX = startX;
+
+        sys.forEach((item, idxInLine) => {
+          const isFirstInLine = idxInLine === 0;
+          const isVeryFirst = sysIdx === 0 && idxInLine === 0;
+          const isLastMeasure = item.index === state.measures.length - 1;
+          const m = item.measure;
+          const maxBeats = getMeasureMaxBeats(m);
+          const staveWidth = Math.max(115, unitWidth * (m.widthScale || 1.0));
+
+          let trebleStave = null;
+          let bassStave = null;
+
+          // 줄 첫 마디의 자리표/조표/박자표 여유 공간을 넉넉히 확보해 포맷팅 오류 방지
+          let headerSpace = 24;
+          if (isFirstInLine) {
+            headerSpace += 42;
+            if (state.keySig !== 'C') {
+              const accCount = Object.keys(KEY_SIGNATURE_ACCIDENTALS[state.keySig] || {}).length;
+              headerSpace += accCount * 12 + 12;
+            }
+          }
+          if (isVeryFirst) headerSpace += 32;
+
+          if (state.clefType === 'grand' || state.clefType === 'treble') {
+            trebleStave = new Stave(currentX, currentY, staveWidth);
+            if (isFirstInLine) {
+              trebleStave.addClef('treble');
+              if (state.keySig !== 'C') trebleStave.addKeySignature(state.keySig);
+            }
+            if (isVeryFirst) trebleStave.addTimeSignature(state.timeSig);
+            if (m.manualBreak && isFirstInLine) {
+              trebleStave.setText('↵', Vex.Flow.Modifier.Position.ABOVE, { shift_y: -5 });
+            }
+            applyEndBarline(trebleStave, m.barlineType, isLastMeasure);
+            trebleStave.setContext(context).draw();
+
+            const { vexNotes, dataIndexMap, beamGroups } = buildVexNotesAndBeams(
+              m.treble, 'treble', maxBeats, item.index, 'treble'
+            );
+            const tVoice = new Voice({ num_beats: maxBeats, beat_value: 4 }).setStrict(false);
+            tVoice.addTickables(vexNotes);
+            new Formatter().joinVoices([tVoice]).format([tVoice], Math.max(65, staveWidth - headerSpace));
+            tVoice.draw(context, trebleStave);
+            beamGroups.forEach(b => b.setContext(context).draw());
+
+            vexNotes.forEach((vn, idx) => {
+              const realIdx = dataIndexMap[idx];
+              if (realIdx !== null) {
+                const bbox = vn.getBoundingBox();
+                if (bbox) {
+                  hitNotes.push({
+                    measureIndex: item.index,
+                    staff: 'treble',
+                    noteIndex: realIdx,
+                    x: bbox.x - 4,
+                    y: bbox.y - 4,
+                    w: bbox.w + 8,
+                    h: bbox.h + 8
+                  });
+                }
+              }
+            });
+          }
+
+          if (state.clefType === 'grand' || state.clefType === 'bass') {
+            const bassY = state.clefType === 'grand' ? currentY + 125 : currentY;
+            bassStave = new Stave(currentX, bassY, staveWidth);
+            if (isFirstInLine) {
+              bassStave.addClef('bass');
+              if (state.keySig !== 'C') bassStave.addKeySignature(state.keySig);
+            }
+            if (isVeryFirst) bassStave.addTimeSignature(state.timeSig);
+            applyEndBarline(bassStave, m.barlineType, isLastMeasure);
+            bassStave.setContext(context).draw();
+
+            const { vexNotes, dataIndexMap, beamGroups } = buildVexNotesAndBeams(
+              m.bass, 'bass', maxBeats, item.index, 'bass'
+            );
+            const bVoice = new Voice({ num_beats: maxBeats, beat_value: 4 }).setStrict(false);
+            bVoice.addTickables(vexNotes);
+            new Formatter().joinVoices([bVoice]).format([bVoice], Math.max(65, staveWidth - headerSpace));
+            bVoice.draw(context, bassStave);
+            beamGroups.forEach(b => b.setContext(context).draw());
+
+            vexNotes.forEach((vn, idx) => {
+              const realIdx = dataIndexMap[idx];
+              if (realIdx !== null) {
+                const bbox = vn.getBoundingBox();
+                if (bbox) {
+                  hitNotes.push({
+                    measureIndex: item.index,
+                    staff: 'bass',
+                    noteIndex: realIdx,
+                    x: bbox.x - 4,
+                    y: bbox.y - 4,
+                    w: bbox.w + 8,
+                    h: bbox.h + 8
+                  });
+                }
+              }
+            });
+          }
+
+          if (state.clefType === 'grand' && trebleStave && bassStave) {
+            if (isFirstInLine) {
+              new StaveConnector(trebleStave, bassStave).setType(StaveConnector.type.BRACE).setContext(context).draw();
+              new StaveConnector(trebleStave, bassStave).setType(StaveConnector.type.SINGLE_LEFT).setContext(context).draw();
+            }
+            new StaveConnector(trebleStave, bassStave).setType(StaveConnector.type.SINGLE_RIGHT).setContext(context).draw();
+          }
+
+          state.measureBounds.push({
+            measureIndex: item.index,
+            x: currentX,
+            width: staveWidth,
+            topY: currentY - 45,
+            bottomY: currentY + systemHeight - 15,
+            trebleTopY: trebleStave ? trebleStave.getYForLine(0) : null,
+            bassTopY: bassStave ? bassStave.getYForLine(0) : null
+          });
+
+          currentX += staveWidth;
+        });
+
+        currentY += systemHeight;
+      });
+
+      state.hitNotes = hitNotes;
+      updateSelectionInfo();
+    }
+
+    function findResizeHandleAt(x, y) {
+      for (const b of state.measureBounds) {
+        const rightEdge = b.x + b.width;
+        if (Math.abs(x - rightEdge) <= 9 && y >= b.topY && y <= b.bottomY) {
+          return b.measureIndex;
+        }
+      }
+      return null;
+    }
+
+    function findHitNoteAt(x, y) {
+      for (let i = state.hitNotes.length - 1; i >= 0; i--) {
+        const hn = state.hitNotes[i];
+        if (x >= hn.x && x <= hn.x + hn.w && y >= hn.y && y <= hn.y + hn.h) {
+          return hn;
+        }
+      }
+      return null;
+    }
+
+    function getPitchInfoFromMouse(offsetX, offsetY) {
+      for (const b of state.measureBounds) {
+        if (offsetX >= b.x - 6 && offsetX <= b.x + b.width + 6) {
+          const hasBoth = b.trebleTopY !== null && b.bassTopY !== null;
+          const midY = hasBoth ? (b.trebleTopY + 40 + b.bassTopY) / 2 : null;
+
+          if (b.trebleTopY !== null && (!hasBoth || offsetY < midY)) {
+            const relY = offsetY - b.trebleTopY;
+            const minRelY = -(TREBLE_TOP_LINE_INDEX * 5 + 3);
+            const maxRelY = ((TREBLE_PITCHES.length - 1 - TREBLE_TOP_LINE_INDEX) * 5 + 3);
+            if (relY >= minRelY && relY <= maxRelY) {
+              const step = Math.round(relY / 5) + TREBLE_TOP_LINE_INDEX;
+              const clamped = Math.max(0, Math.min(TREBLE_PITCHES.length - 1, step));
+              const snapY = b.trebleTopY + (clamped - TREBLE_TOP_LINE_INDEX) * 5;
+              return {
+                measureIndex: b.measureIndex,
+                staff: 'treble',
+                key: TREBLE_PITCHES[clamped],
+                snapY: snapY
+              };
+            }
+          }
+
+          if (b.bassTopY !== null && (!hasBoth || offsetY >= midY)) {
+            const relY = offsetY - b.bassTopY;
+            const minRelY = -(BASS_TOP_LINE_INDEX * 5 + 3);
+            const maxRelY = ((BASS_PITCHES.length - 1 - BASS_TOP_LINE_INDEX) * 5 + 3);
+            if (relY >= minRelY && relY <= maxRelY) {
+              const step = Math.round(relY / 5) + BASS_TOP_LINE_INDEX;
+              const clamped = Math.max(0, Math.min(BASS_PITCHES.length - 1, step));
+              const snapY = b.bassTopY + (clamped - BASS_TOP_LINE_INDEX) * 5;
+              return {
+                measureIndex: b.measureIndex,
+                staff: 'bass',
+                key: BASS_PITCHES[clamped],
+                snapY: snapY
+              };
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function transposeSelectedNote(delta) {
+      if (!state.selectedNote) return;
+      const { measureIndex, staff, noteIndex } = state.selectedNote;
+      const note = state.measures[measureIndex]?.[staff]?.[noteIndex];
+      if (!note || note.duration.includes('r')) return;
+
+      const list = staff === 'treble' ? TREBLE_PITCHES : BASS_PITCHES;
+      const currentIdx = list.indexOf(note.key);
+      if (currentIdx === -1) return;
+
+      const nextIdx = Math.max(0, Math.min(list.length - 1, currentIdx + delta));
+      note.key = list[nextIdx];
+      playSingleNoteWithKeySig(note.key, note.accidental);
+      renderScore();
+    }
+
+    function adjustMeasureWidth(measureIndex, deltaScale) {
+      const m = state.measures[measureIndex];
+      if (!m) return;
+      m.widthScale = Math.max(0.5, Math.min(2.2, Number(((m.widthScale || 1.0) + deltaScale).toFixed(2))));
+      renderScore();
+    }
+
+    const overlay = document.getElementById('interaction-overlay');
+    const hoverGuide = document.getElementById('hover-guide');
+    const ghostLabel = document.getElementById('ghost-label');
+
+    overlay.addEventListener('mousedown', (e) => {
+      if (state.activeMode !== 'select') return;
+      const rect = overlay.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      const handleIdx = findResizeHandleAt(x, y);
+      if (handleIdx !== null) {
+        state.resizingMeasureIndex = handleIdx;
+        state.selectedMeasureIndex = handleIdx;
+        state.resizeStartX = x;
+        state.resizeStartWidthScale = state.measures[handleIdx].widthScale || 1.0;
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (state.resizingMeasureIndex !== null) {
+        const rect = overlay.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const deltaPx = x - state.resizeStartX;
+        const nextScale = state.resizeStartWidthScale + deltaPx / 180;
+        state.measures[state.resizingMeasureIndex].widthScale = Math.max(0.5, Math.min(2.2, Number(nextScale.toFixed(2))));
+        renderScore();
+        return;
+      }
+
+      const rect = overlay.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+        hoverGuide.style.display = 'none';
+        return;
+      }
+
+      if (state.activeMode === 'select') {
+        hoverGuide.style.display = 'none';
+        const handleIdx = findResizeHandleAt(x, y);
+        const hit = findHitNoteAt(x, y);
+        if (handleIdx !== null) {
+          overlay.style.cursor = 'col-resize';
+        } else if (hit) {
+          overlay.style.cursor = 'pointer';
+        } else {
+          overlay.style.cursor = 'default';
+        }
+        return;
+      }
+
+      if (state.activeMode !== 'note') {
+        hoverGuide.style.display = 'none';
+        overlay.style.cursor = 'pointer';
+        return;
+      }
+
+      overlay.style.cursor = 'crosshair';
+      const info = getPitchInfoFromMouse(x, y);
+      if (info) {
+        hoverGuide.style.display = 'block';
+        hoverGuide.style.left = x + 'px';
+        hoverGuide.style.top = info.snapY + 'px';
+
+        const [noteLetter, oct] = info.key.split('/');
+        const keyMap = KEY_SIGNATURE_ACCIDENTALS[state.keySig] || {};
+        const autoAcc = state.selectedAccidental || keyMap[noteLetter.toUpperCase()] || '';
+        const accSymbol = autoAcc === '#' ? '♯' : autoAcc === 'b' ? '♭' : autoAcc === 'n' ? '♮' : '';
+        ghostLabel.textContent = state.isRest ? '쉼표' : `${noteLetter}${accSymbol}${oct}`;
+      } else {
+        hoverGuide.style.display = 'none';
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.resizingMeasureIndex = null;
+    });
+
+    overlay.addEventListener('click', (e) => {
+      if (state.resizingMeasureIndex !== null) return;
+      const rect = overlay.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (state.activeMode === 'select') {
+        const hit = findHitNoteAt(x, y);
+        if (hit) {
+          state.selectedNote = {
+            measureIndex: hit.measureIndex,
+            staff: hit.staff,
+            noteIndex: hit.noteIndex
+          };
+          state.selectedMeasureIndex = hit.measureIndex;
+          const note = state.measures[hit.measureIndex][hit.staff][hit.noteIndex];
+          if (note && !note.duration.includes('r')) {
+            playSingleNoteWithKeySig(note.key, note.accidental);
+          }
+        } else {
+          const clickedBound = state.measureBounds.find(b => x >= b.x && x <= b.x + b.width);
+          if (clickedBound) state.selectedMeasureIndex = clickedBound.measureIndex;
+          state.selectedNote = null;
+        }
+        renderScore();
+        return;
+      }
+
+      const clickedMeasureBound = state.measureBounds.find(b => x >= b.x - 6 && x <= b.x + b.width + 6);
+      if (!clickedMeasureBound) return;
+      const mIdx = clickedMeasureBound.measureIndex;
+      const m = state.measures[mIdx];
+      state.selectedMeasureIndex = mIdx;
+
+      if (state.activeMode !== 'note') {
+        if (state.activeMode === 'split') {
+          const usedTreble = getUsedBeats(m, 'treble');
+          const usedBass = getUsedBeats(m, 'bass');
+          const splitPoint = Math.max(usedTreble, usedBass);
+          const currentMax = getMeasureMaxBeats(m);
+
+          if (splitPoint <= 0 || splitPoint >= currentMax) {
+            alert('음표가 1개 이상 입력되어 있고 박자가 남아있는 마디를 클릭하면 그 지점에서 마디가 나뉩니다.');
+          } else {
+            const remainBeats = Math.round((currentMax - splitPoint) * 1000) / 1000;
+            m.customBeats = splitPoint;
+            const nextM = createEmptyMeasure();
+            nextM.customBeats = remainBeats;
+            state.measures.splice(mIdx + 1, 0, nextM);
+          }
+        } else if (state.activeMode === 'doubleBar') {
+          m.barlineType = m.barlineType === 'double' ? 'single' : 'double';
+        } else if (state.activeMode === 'endBar') {
+          m.barlineType = m.barlineType === 'end' ? 'single' : 'end';
+        } else if (state.activeMode === 'repeatEnd') {
+          m.barlineType = m.barlineType === 'repeatEnd' ? 'single' : 'repeatEnd';
+        } else if (state.activeMode === 'lineBreak') {
+          if (mIdx > 0) m.manualBreak = !m.manualBreak;
+        }
+
+        setActiveMode('note');
+        renderScore();
+        return;
+      }
+
+      const info = getPitchInfoFromMouse(x, y);
+      if (!info) return;
+
+      const targetList = m[info.staff];
+
+      if (e.shiftKey) {
+        targetList.pop();
+        state.selectedNote = null;
+        renderScore();
+        return;
+      }
+
+      const addBeats = durationToBeats(state.selectedDuration);
+      const currentBeats = getUsedBeats(m, info.staff);
+      const maxBeats = getMeasureMaxBeats(m);
+
+      // 클릭한 마디가 가득 찬 경우 다음 빈 마디 또는 새 마디로 자연스럽게 연결
+      if (currentBeats + addBeats > maxBeats + 0.001) {
+        let targetMeasureIdx = -1;
+        for (let i = mIdx + 1; i < state.measures.length; i++) {
+          const cand = state.measures[i];
+          if (getUsedBeats(cand, info.staff) + addBeats <= getMeasureMaxBeats(cand) + 0.001) {
+            targetMeasureIdx = i;
+            break;
+          }
+        }
+        if (targetMeasureIdx === -1) {
+          state.measures.push(createEmptyMeasure());
+          targetMeasureIdx = state.measures.length - 1;
+        }
+        state.measures[targetMeasureIdx][info.staff].push({
+          key: info.key,
+          duration: state.selectedDuration,
+          accidental: state.isRest ? null : state.selectedAccidental
+        });
+        state.selectedMeasureIndex = targetMeasureIdx;
+        if (!state.isRest) {
+          playSingleNoteWithKeySig(info.key, state.selectedAccidental);
+        }
+        renderScore();
+        return;
+      }
+
+      targetList.push({
+        key: info.key,
+        duration: state.selectedDuration,
+        accidental: state.isRest ? null : state.selectedAccidental
+      });
+
+      if (!state.isRest) {
+        playSingleNoteWithKeySig(info.key, state.selectedAccidental);
+      }
+
+      renderScore();
+    });
+
+    function setActiveMode(mode) {
+      state.activeMode = mode;
+      const selectBtn = document.getElementById('btn-select');
+      selectBtn.classList.toggle('select-active', mode === 'select');
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+    }
+
+    function selectDuration(duration, isRest) {
+      setActiveMode('note');
+      state.selectedDuration = duration;
+      state.isRest = isRest;
+      document.querySelectorAll('.duration-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.duration === duration);
+      });
+    }
+
+    function applyAccidental(acc) {
+      if (state.selectedNote) {
+        const { measureIndex, staff, noteIndex } = state.selectedNote;
+        const note = state.measures[measureIndex]?.[staff]?.[noteIndex];
+        if (note && !note.duration.includes('r')) {
+          note.accidental = note.accidental === acc ? null : acc;
+          playSingleNoteWithKeySig(note.key, note.accidental);
+          renderScore();
+          return;
+        }
+      }
+
+      setActiveMode('note');
+      if (state.selectedAccidental === acc) {
+        state.selectedAccidental = null;
+        document.querySelectorAll('.acc-btn').forEach(b => b.classList.remove('active'));
+      } else {
+        state.selectedAccidental = acc;
+        document.querySelectorAll('.acc-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.acc === acc);
+        });
+      }
+    }
+
+    function undoLastNote() {
+      for (let i = state.measures.length - 1; i >= 0; i--) {
+        if (state.measures[i].treble.length > 0) {
+          state.measures[i].treble.pop();
+          state.selectedNote = null;
+          break;
+        }
+        if (state.measures[i].bass.length > 0) {
+          state.measures[i].bass.pop();
+          state.selectedNote = null;
+          break;
+        }
+      }
+      renderScore();
+    }
+
+    function deleteSelectedNote() {
+      if (!state.selectedNote) return;
+      const { measureIndex, staff, noteIndex } = state.selectedNote;
+      const list = state.measures[measureIndex]?.[staff];
+      if (list && list[noteIndex]) {
+        list.splice(noteIndex, 1);
+        state.selectedNote = null;
+        renderScore();
+      }
+    }
+
+    function createSynth() {
+      const inst = document.getElementById('instrument-select').value;
+      switch (inst) {
+        case 'epiano':
+          return new Tone.PolySynth(Tone.FMSynth).toDestination();
+        case 'guitar':
+          return new Tone.PolySynth(Tone.PluckSynth).toDestination();
+        case 'strings':
+          return new Tone.PolySynth(Tone.AMSynth, {
+            envelope: { attack: 0.25, release: 0.8 }
+          }).toDestination();
+        case 'flute':
+          return new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.1, release: 0.4 }
+          }).toDestination();
+        case 'synth':
+          return new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sawtooth' }
+          }).toDestination();
+        default:
+          return new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.02, decay: 0.3, sustain: 0.2, release: 0.8 }
+          }).toDestination();
+      }
+    }
+
+    function formatTonePitch(vexKey, effectiveAcc) {
+      const [note, oct] = vexKey.split('/');
+      const accSymbol = effectiveAcc === '#' ? '#' : effectiveAcc === 'b' ? 'b' : '';
+      return `${note.toUpperCase()}${accSymbol}${oct}`;
+    }
+
+    async function playSingleNoteWithKeySig(vexKey, explicitAcc) {
+      await Tone.start();
+      const [noteLetter] = vexKey.split('/');
+      const effectiveAcc = resolveEffectiveAccidental(noteLetter, explicitAcc, {});
+      const synth = createSynth();
+      synth.triggerAttackRelease(formatTonePitch(vexKey, effectiveAcc), '8n');
+    }
+
+    async function playFullScore() {
+      if (state.isPlaying) return;
+      await Tone.start();
+      Tone.Transport.cancel();
+
+      const bpm = parseInt(document.getElementById('bpm-input').value, 10) || 110;
+      Tone.Transport.bpm.value = bpm;
+
+      const synth = createSynth();
+      const secPerBeat = 60 / bpm;
+      let timelineCursor = 0;
+      let maxTime = 0;
+
+      state.measures.forEach((m) => {
+        const mBeats = getMeasureMaxBeats(m);
+        const measureStartTime = timelineCursor;
+
+        ['treble', 'bass'].forEach(staff => {
+          let staffCursor = measureStartTime;
+          const measureAccMap = {};
+
+          m[staff].forEach(n => {
+            const durBeats = durationToBeats(n.duration);
+            const durSec = durBeats * secPerBeat;
+            if (!n.duration.includes('r')) {
+              const [noteLetter] = n.key.split('/');
+              const effectiveAcc = resolveEffectiveAccidental(noteLetter, n.accidental, measureAccMap);
+              const pitch = formatTonePitch(n.key, effectiveAcc);
+
+              Tone.Transport.schedule((time) => {
+                synth.triggerAttackRelease(pitch, durSec * 0.9, time);
+              }, staffCursor);
+            }
+            staffCursor += durSec;
+            if (staffCursor > maxTime) maxTime = staffCursor;
+          });
+        });
+
+        timelineCursor += mBeats * secPerBeat;
+      });
+
+      if (maxTime === 0) return;
+
+      state.isPlaying = true;
+      Tone.Transport.start();
+
+      Tone.Transport.schedule(() => {
+        stopPlayback();
+      }, maxTime + 0.3);
+    }
+
+    function stopPlayback() {
+      Tone.Transport.stop();
+      Tone.Transport.cancel();
+      state.isPlaying = false;
+    }
+
+    async function exportToPDF() {
+      const sheetElement = document.getElementById('sheet-paper');
+      const titleText = document.getElementById('sheet-title').value || 'sheet_music';
+
+      const canvas = await html2canvas(sheetElement, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF('p', 'mm', 'a4');
+
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const imgProps = pdf.getImageProperties(imgData);
+      const renderedHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+      let heightLeft = renderedHeight;
+      let position = 0;
+
+      pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, renderedHeight);
+      heightLeft -= pdfHeight;
+
+      while (heightLeft > 0) {
+        position = heightLeft - renderedHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, renderedHeight);
+        heightLeft -= pdfHeight;
+      }
+
+      pdf.save(`${titleText}.pdf`);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT') return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        undoLastNote();
+        return;
+      }
+
+      switch (e.key.toLowerCase()) {
+        case 'v':
+        case 'escape':
+          setActiveMode('select');
+          break;
+        case 'n':
+          setActiveMode('note');
+          break;
+        case '1':
+          selectDuration(state.isRest ? 'wr' : 'w', state.isRest);
+          break;
+        case '2':
+          selectDuration(state.isRest ? 'hr' : 'h', state.isRest);
+          break;
+        case '3':
+          selectDuration(state.isRest ? 'qr' : 'q', state.isRest);
+          break;
+        case '4':
+          selectDuration(state.isRest ? '8r' : '8', state.isRest);
+          break;
+        case '5':
+          selectDuration('16', false);
+          break;
+        case 'r':
+          selectDuration(state.isRest ? 'q' : 'qr', !state.isRest);
+          break;
+        case '#':
+          applyAccidental('#');
+          break;
+        case 'b':
+          applyAccidental('b');
+          break;
+        case 'h':
+          applyAccidental('n');
+          break;
+        case 'm':
+          addMeasure();
+          break;
+        case 'arrowup':
+          if (state.selectedNote) {
+            e.preventDefault();
+            transposeSelectedNote(-1);
+          }
+          break;
+        case 'arrowdown':
+          if (state.selectedNote) {
+            e.preventDefault();
+            transposeSelectedNote(1);
+          }
+          break;
+        case '[':
+          adjustMeasureWidth(state.selectedMeasureIndex, -0.15);
+          break;
+        case ']':
+          adjustMeasureWidth(state.selectedMeasureIndex, 0.15);
+          break;
+        case 'delete':
+        case 'backspace':
+          if (state.selectedNote) {
+            e.preventDefault();
+            deleteSelectedNote();
+          }
+          break;
+        case ' ':
+          e.preventDefault();
+          if (state.isPlaying) stopPlayback();
+          else playFullScore();
+          break;
+      }
+    });
+
+    document.getElementById('btn-select').addEventListener('click', () => {
+      setActiveMode(state.activeMode === 'select' ? 'note' : 'select');
+    });
+
+    document.getElementById('btn-width-dec').addEventListener('click', () => {
+      adjustMeasureWidth(state.selectedMeasureIndex, -0.15);
+    });
+
+    document.getElementById('btn-width-inc').addEventListener('click', () => {
+      adjustMeasureWidth(state.selectedMeasureIndex, 0.15);
+    });
+
+    document.getElementById('clef-type').addEventListener('change', (e) => {
+      state.clefType = e.target.value;
+      state.selectedNote = null;
+      renderScore();
+    });
+
+    document.getElementById('key-sig').addEventListener('change', (e) => {
+      state.keySig = e.target.value;
+      renderScore();
+    });
+
+    document.getElementById('time-sig').addEventListener('change', (e) => {
+      state.timeSig = e.target.value;
+      state.measures.forEach(m => m.customBeats = null);
+      renderScore();
+    });
+
+    document.getElementById('measures-per-line').addEventListener('change', (e) => {
+      state.measuresPerLine = parseInt(e.target.value, 10);
+      renderScore();
+    });
+
+    document.getElementById('bpm-input').addEventListener('input', (e) => {
+      document.getElementById('tempo-display').textContent = `♩ = ${e.target.value}`;
+    });
+
+    document.querySelectorAll('.duration-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectDuration(btn.dataset.duration, btn.dataset.rest === 'true');
+      });
+    });
+
+    document.querySelectorAll('.acc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyAccidental(btn.dataset.acc);
+      });
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode;
+        setActiveMode(state.activeMode === mode ? 'note' : mode);
+      });
+    });
+
+    document.getElementById('btn-add-measure').addEventListener('click', addMeasure);
+
+    document.getElementById('btn-undo').addEventListener('click', undoLastNote);
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      if (confirm('작성한 모든 악보 내용을 지우시겠습니까?')) {
+        initMeasures(6);
+        renderScore();
+      }
+    });
+
+    document.getElementById('btn-play').addEventListener('click', playFullScore);
+    document.getElementById('btn-stop').addEventListener('click', stopPlayback);
+    document.getElementById('btn-pdf').addEventListener('click', exportToPDF);
+
+    initMeasures(6);
+    renderScore();
+  </script>
+</body>
+</html>
